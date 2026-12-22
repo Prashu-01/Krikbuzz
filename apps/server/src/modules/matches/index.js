@@ -1,6 +1,3 @@
-/**
- * Matches module boundary (Step 1)
- * Endpoints: GET /api/matches, GET /api/matches/:id, GET /api/matches/:id/balls?since=,
- *            POST /api/matches/:id/simulate (admin only)
- */
+export { matchesRouter } from './router.js';
+export { listMatches, getMatchById, getBallsSince } from './repository.js';
 export const moduleName = 'matches';

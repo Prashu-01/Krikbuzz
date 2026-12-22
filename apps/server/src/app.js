@@ -7,6 +7,8 @@ import { createChildLogger } from './lib/logger.js';
 import { checkDbHealth } from './lib/db.js';
 import { checkRedisHealth } from './lib/redis.js';
 import { notFoundHandler, errorHandler } from './lib/errors.js';
+import { authRouter } from './modules/auth/index.js';
+import { matchesRouter } from './modules/matches/index.js';
 
 export function createApp() {
   const app = express();
@@ -75,9 +77,11 @@ export function createApp() {
     });
   });
 
-  // Module routers will be mounted here in Steps 1, 5, 6, and AI phase:
-  // app.use('/api/auth', authRouter);
-  // app.use('/api/matches', matchesRouter);
+  // Mounted module routers
+  app.use('/api/auth', authRouter);
+  app.use('/api/matches', matchesRouter);
+
+  // Future module routers (Steps 5, 6, and deferred AI phase):
   // app.use('/api/matches', predictionsRouter);
   // app.use('/api/matches', chatRouter);
   // app.use('/api/matches', aiRouter);
