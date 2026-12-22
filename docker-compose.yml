@@ -1,0 +1,17 @@
+# Optional local Redis service (use this only if you are NOT using Redis Cloud).
+# Your PostgreSQL container is already running externally; point apps/server/.env DATABASE_URL to it.
+# Start with: docker compose --profile local-redis up -d
+
+services:
+  redis:
+    image: redis:7-alpine
+    container_name: krikbuzz-redis
+    profiles: ["local-redis"]
+    ports:
+      - "6379:6379"
+    command: ["redis-server", "--appendonly", "no"]
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 5

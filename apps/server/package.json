@@ -1,0 +1,31 @@
+{
+  "name": "@krikbuzz/server",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "node --watch src/server.js",
+    "dev:ws": "node --watch src/workers/ws.js",
+    "dev:simulator": "node --watch src/workers/simulator.js",
+    "dev:outbox": "node --watch src/workers/outbox.js",
+    "dev:ai": "node --watch src/workers/ai.js",
+    "start": "node src/server.js",
+    "start:ws": "node src/workers/ws.js",
+    "start:simulator": "node src/workers/simulator.js",
+    "start:outbox": "node src/workers/outbox.js",
+    "start:ai": "node src/workers/ai.js",
+    "db:migrate": "node src/db/migrate.js",
+    "db:seed": "node src/db/seed.js"
+  },
+  "dependencies": {
+    "cors": "^2.8.5",
+    "dotenv": "^16.4.7",
+    "express": "^4.21.2",
+    "helmet": "^8.0.0",
+    "pg": "^8.13.1",
+    "pino": "^9.6.0",
+    "redis": "^4.7.0",
+    "ws": "^8.18.0",
+    "zod": "^3.24.1"
+  }
+}
