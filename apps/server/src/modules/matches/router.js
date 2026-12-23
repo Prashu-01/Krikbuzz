@@ -3,6 +3,7 @@ import { z } from 'zod';
 import { AppError } from '../../lib/errors.js';
 import { requireAuth, requireRole } from '../auth/middleware.js';
 import { listMatches, getMatchById, getBallsSince } from './repository.js';
+import { commitDelivery } from './ballService.js';
 
 export const matchesRouter = express.Router();
 
@@ -16,6 +17,16 @@ const ballsQuerySchema = z.object({
   since: z.coerce.number().int().min(0).default(0),
   limit: z.coerce.number().int().min(1).max(200).default(100),
 });
+
+const simulateBodySchema = z
+  .object({
+    batterRuns: z.number().int().min(0).max(6).default(0),
+    extras: z.number().int().min(0).max(5).default(0),
+    extraType: z.enum(['wide', 'no_ball', 'bye', 'leg_bye']).nullable().default(null),
+    wicket: z.boolean().default(false),
+    dismissalType: z.enum(['caught', 'bowled', 'lbw', 'run_out']).nullable().default(null),
+  })
+  .optional();
 
 function validateMatchId(rawId) {
   const parsed = matchIdSchema.safeParse(rawId);
@@ -76,15 +87,33 @@ matchesRouter.get('/:id/balls', async (req, res, next) => {
   }
 });
 
-// POST /api/matches/:id/simulate — Admin only (engine wired in Step 2)
-matchesRouter.post('/:id/simulate', requireAuth, requireRole('admin'), async (req, _res, next) => {
+// POST /api/matches/:id/simulate — Admin only
+// Pass empty body `{}` for a random delivery, or supply explicit delivery fields for testing.
+matchesRouter.post('/:id/simulate', requireAuth, requireRole('admin'), async (req, res, next) => {
   try {
     const matchId = validateMatchId(req.params.id);
-    const match = await getMatchById(matchId);
-    if (!match) {
-      throw new AppError(404, 'Match not found', 'MATCH_NOT_FOUND');
+    const hasCustomBody = req.body && Object.keys(req.body).length > 0;
+    let delivery = null;
+
+    if (hasCustomBody) {
+      const parsedBody = simulateBodySchema.safeParse(req.body);
+      if (!parsedBody.success) {
+        throw new AppError(
+          400,
+          'Invalid delivery payload',
+          'VALIDATION_ERROR',
+          parsedBody.error.flatten().fieldErrors
+        );
+      }
+      delivery = parsedBody.data;
     }
-    throw new AppError(501, 'Manual simulation engine will be enabled in Step 2', 'SIMULATOR_NOT_READY');
+
+    const result = await commitDelivery(matchId, delivery, {
+      source: 'manual-admin',
+      traceId: req.requestId,
+    });
+
+    res.status(201).json(result);
   } catch (err) {
     next(err);
   }
