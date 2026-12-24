@@ -3,7 +3,8 @@ import crypto from 'node:crypto';
 import { WebSocketServer, WebSocket } from 'ws';
 import { createRedisClient, matchChannel } from '../../lib/redis.js';
 import { createChildLogger } from '../../lib/logger.js';
-import { getMatchById } from '../matches/repository.js';
+import { getMatchById, getReplayBallEvents } from '../matches/repository.js';
+import { partitionBufferedEvents } from './replay.js';
 
 const MATCH_ID_REGEX = /^[a-zA-Z0-9_-]{1,64}$/;
 const HEARTBEAT_INTERVAL_MS = 30_000;
@@ -12,8 +13,9 @@ const HEARTBEAT_INTERVAL_MS = 30_000;
  * Creates a standalone WebSocket Hub server backed by Redis Pub/Sub.
  * Endpoint contract: ws://localhost:<port>/ws?matchId=demo&since=0
  *
- * Step 3 handles live match subscriptions and ordered Redis fan-out.
- * Step 4 layers subscribe-first replay recovery (buffer -> H -> DB catch-up -> flush).
+ * Subscribe-first reconnect:
+ *   buffer live Redis events, replay balls (since, H] from PostgreSQL,
+ *   discard buffered seq <= H, flush seq > H, then fill any later seq gap from PostgreSQL.
  */
 export async function createWebSocketHub({
   port = 4001,
@@ -34,6 +36,9 @@ export async function createWebSocketHub({
     eventsReceived: 0,
     eventsSent: 0,
     connectionsTotal: 0,
+    replays: 0,
+    gapFills: 0,
+    sequenceGaps: 0,
   };
 
   function safeSend(socket, payload) {
@@ -42,6 +47,97 @@ export async function createWebSocketHub({
       return true;
     }
     return false;
+  }
+
+  function sendJson(socket, event) {
+    if (safeSend(socket, JSON.stringify(event))) {
+      metrics.eventsSent += 1;
+      return true;
+    }
+    return false;
+  }
+
+  function enqueueDelivery(socket, task) {
+    const run = typeof task === 'function' ? task : () => deliverLive(socket, task);
+    socket.deliveryChain = (socket.deliveryChain || Promise.resolve()).then(run).catch((err) => {
+      log.error(
+        { connId: socket.connId, matchId: socket.matchId, err: err.message },
+        'WebSocket delivery failed'
+      );
+    });
+    return socket.deliveryChain;
+  }
+
+  async function fillGap(socket, untilInclusive) {
+    for (let attempt = 0; attempt < 3; attempt += 1) {
+      const missing = await getReplayBallEvents(socket.matchId, socket.lastAppliedSeq, untilInclusive);
+      metrics.replays += missing.length;
+      for (const ballEvent of missing) {
+        if (socket.readyState !== WebSocket.OPEN) return false;
+        if (ballEvent.seq <= socket.lastAppliedSeq) continue;
+        if (ballEvent.seq !== socket.lastAppliedSeq + 1) return false;
+        sendJson(socket, ballEvent);
+        socket.lastAppliedSeq = ballEvent.seq;
+      }
+      if (socket.lastAppliedSeq >= untilInclusive) return true;
+      await new Promise((resolve) => setTimeout(resolve, 40 * (attempt + 1)));
+    }
+    return socket.lastAppliedSeq >= untilInclusive;
+  }
+
+  async function deliverLive(socket, rawMessage) {
+    if (socket.readyState !== WebSocket.OPEN) return;
+
+    let event = null;
+    try {
+      event = JSON.parse(rawMessage);
+    } catch {
+      safeSend(socket, rawMessage);
+      return;
+    }
+
+    if (event?.type !== 'ball' || !Number.isInteger(event.seq)) {
+      if (safeSend(socket, rawMessage)) metrics.eventsSent += 1;
+      return;
+    }
+
+    if (event.seq <= socket.lastAppliedSeq) return;
+
+    if (event.seq > socket.lastAppliedSeq + 1) {
+      metrics.gapFills += 1;
+      log.warn(
+        {
+          connId: socket.connId,
+          matchId: socket.matchId,
+          expected: socket.lastAppliedSeq + 1,
+          seq: event.seq,
+        },
+        'Sequence gap detected; loading missing balls from PostgreSQL'
+      );
+      const filled = await fillGap(socket, event.seq - 1);
+      if (!filled || socket.readyState !== WebSocket.OPEN) {
+        socket.close(4008, 'Sequence gap');
+        return;
+      }
+    }
+
+    if (event.seq !== socket.lastAppliedSeq + 1) {
+      metrics.sequenceGaps += 1;
+      log.error(
+        {
+          connId: socket.connId,
+          matchId: socket.matchId,
+          expected: socket.lastAppliedSeq + 1,
+          seq: event.seq,
+        },
+        'Sequence gap remained after PostgreSQL replay'
+      );
+      socket.close(4008, 'Sequence gap');
+      return;
+    }
+
+    if (safeSend(socket, rawMessage)) metrics.eventsSent += 1;
+    socket.lastAppliedSeq = event.seq;
   }
 
   function broadcastToMatch(matchId, rawMessage) {
@@ -57,11 +153,15 @@ export async function createWebSocketHub({
     }
 
     let sent = 0;
+    let buffered = 0;
     for (const socket of clients) {
-      if (safeSend(socket, rawMessage)) {
-        sent += 1;
-        metrics.eventsSent += 1;
+      if (socket.phase === 'catchup') {
+        socket.buffer.push(rawMessage);
+        buffered += 1;
+        continue;
       }
+      enqueueDelivery(socket, rawMessage);
+      sent += 1;
     }
 
     log.info(
@@ -70,8 +170,9 @@ export async function createWebSocketHub({
         seq: parsed?.seq ?? null,
         eventType: parsed?.type ?? 'unknown',
         recipients: sent,
+        buffered,
       },
-      'Broadcasted event to local WebSocket subscribers'
+      'Routed event to local WebSocket subscribers'
     );
   }
 
@@ -193,40 +294,101 @@ export async function createWebSocketHub({
       return;
     }
 
+    let joined = false;
     try {
       const match = await getMatchById(matchId);
       if (!match) {
         socket.close(4404, 'Match not found');
         return;
       }
-
-      // Subscribe to Redis match channel before joining room so Step 4 replay plugs in cleanly
-      await subscribeMatchChannel(matchId);
-
-      if (socket.readyState !== WebSocket.OPEN) {
-        await unsubscribeMatchChannelIfEmpty(matchId);
-        return;
-      }
+      if (socket.readyState !== WebSocket.OPEN) return;
 
       socket.matchId = matchId;
       socket.since = since;
+      socket.lastAppliedSeq = since;
+      socket.phase = 'catchup';
+      socket.buffer = [];
+      socket.deliveryChain = Promise.resolve();
       addSocketToRoom(matchId, socket);
-
-      log.info(
-        { connId, matchId, since, roomSize: rooms.get(matchId)?.size ?? 0 },
-        'WebSocket client connected'
-      );
+      joined = true;
 
       socket.on('close', () => {
         removeSocketFromRoom(matchId, socket);
         log.info({ connId, matchId }, 'WebSocket client disconnected');
       });
-
       socket.on('error', (err) => {
         log.warn({ connId, matchId, err: err.message }, 'WebSocket client error');
       });
+
+      // Subscribe before reading the high-water mark so balls committed during
+      // the database read are buffered instead of lost.
+      await subscribeMatchChannel(matchId);
+      if (socket.readyState !== WebSocket.OPEN) return;
+
+      const fresh = await getMatchById(matchId);
+      if (!fresh) {
+        socket.close(4404, 'Match not found');
+        return;
+      }
+      const highWater = fresh.lastSeq ?? 0;
+
+      sendJson(socket, { type: 'catchup', phase: 'start', matchId, since, highWater });
+
+      const replay = await getReplayBallEvents(matchId, since, highWater);
+      metrics.replays += replay.length;
+      for (const ballEvent of replay) {
+        if (socket.readyState !== WebSocket.OPEN) return;
+        if (ballEvent.seq !== socket.lastAppliedSeq + 1) {
+          metrics.sequenceGaps += 1;
+          log.error(
+            {
+              connId,
+              matchId,
+              expected: socket.lastAppliedSeq + 1,
+              seq: ballEvent.seq,
+            },
+            'Replay returned a non-contiguous sequence'
+          );
+          socket.close(4008, 'Sequence gap');
+          return;
+        }
+        sendJson(socket, ballEvent);
+        socket.lastAppliedSeq = ballEvent.seq;
+      }
+
+      if (socket.readyState !== WebSocket.OPEN) return;
+
+      // Switch to live delivery in the same turn as draining the buffer so a
+      // Redis message cannot skip the queue or land in both places.
+      const buffered = socket.buffer.splice(0);
+      socket.phase = 'live';
+      const { discard, flush } = partitionBufferedEvents(buffered, highWater);
+      for (const raw of flush) enqueueDelivery(socket, raw);
+      enqueueDelivery(socket, () => {
+        sendJson(socket, {
+          type: 'catchup',
+          phase: 'live',
+          matchId,
+          lastSeq: socket.lastAppliedSeq,
+        });
+      });
+
+      log.info(
+        {
+          connId,
+          matchId,
+          since,
+          highWater,
+          replayed: replay.length,
+          discarded: discard.length,
+          flushed: flush.length,
+          roomSize: rooms.get(matchId)?.size ?? 0,
+        },
+        'WebSocket catch-up complete'
+      );
     } catch (err) {
       log.error({ connId, matchId, err: err.message }, 'Failed to establish WebSocket subscription');
+      if (joined) removeSocketFromRoom(matchId, socket);
       socket.close(1011, 'Internal server error');
     }
   });

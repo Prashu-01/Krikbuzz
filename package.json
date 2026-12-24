@@ -19,6 +19,7 @@
     "start:server": "npm run start --workspace=apps/server",
     "start:ws": "npm run start:ws --workspace=apps/server",
     "start:simulator": "npm run start:simulator --workspace=apps/server",
-    "start:outbox": "npm run start:outbox --workspace=apps/server"
+    "start:outbox": "npm run start:outbox --workspace=apps/server",
+    "test:server": "npm test --workspace=apps/server"
   }
 }
