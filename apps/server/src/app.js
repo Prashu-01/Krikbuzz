@@ -4,8 +4,9 @@ import cors from 'cors';
 import helmet from 'helmet';
 import { env, CONVENTIONS } from './config/env.js';
 import { createChildLogger } from './lib/logger.js';
-import { checkDbHealth } from './lib/db.js';
+import { checkDbHealth, getPoolStats, isDbConfigured, query } from './lib/db.js';
 import { checkRedisHealth } from './lib/redis.js';
+import { metrics, evaluateAlerts } from './lib/metrics.js';
 import { notFoundHandler, errorHandler } from './lib/errors.js';
 import { authRouter } from './modules/auth/index.js';
 import { matchesRouter } from './modules/matches/index.js';
@@ -44,6 +45,8 @@ export function createApp() {
 
     const start = Date.now();
     res.on('finish', () => {
+      metrics.inc('httpRequestsTotal');
+      if (res.statusCode >= 500) metrics.inc('httpErrorsTotal');
       req.log.info(
         { statusCode: res.statusCode, durationMs: Date.now() - start },
         'HTTP request completed'
@@ -76,6 +79,52 @@ export function createApp() {
         redis,
         ai: { status: env.AI_ENABLED ? 'enabled' : 'deferred' },
       },
+    });
+  });
+
+  // Observability metrics & threshold-based alerts (PDF pp. 13–14)
+  app.get('/api/metrics', async (_req, res) => {
+    const [postgres, redis] = await Promise.all([checkDbHealth(), checkRedisHealth()]);
+    const dbPool = getPoolStats();
+    let outboxPending = 0;
+    let secondsSinceLastDemoBall = null;
+
+    if (isDbConfigured() && postgres.status === 'ok') {
+      try {
+        const [outboxRes, demoBallRes] = await Promise.all([
+          query('SELECT COUNT(*)::int AS pending FROM outbox_events WHERE published_at IS NULL'),
+          query(
+            `SELECT EXTRACT(EPOCH FROM (NOW() - MAX(created_at))) AS age_seconds
+             FROM balls
+             WHERE match_id = $1`,
+            [CONVENTIONS.DEMO_MATCH_ID]
+          ),
+        ]);
+        outboxPending = outboxRes.rows[0]?.pending ?? 0;
+        const rawAge = demoBallRes.rows[0]?.age_seconds;
+        secondsSinceLastDemoBall = rawAge === null || rawAge === undefined ? null : Number(rawAge);
+      } catch {
+        // Leave defaults if query fails transiently
+      }
+    }
+
+    const snap = metrics.snapshot();
+    const alerts = evaluateAlerts({
+      outboxPending,
+      sequenceGaps: snap.counters.wsSequenceGapsTotal,
+      secondsSinceLastDemoBall,
+      dbPool,
+      dbOk: postgres.status !== 'error',
+      redisOk: redis.status !== 'error',
+    });
+
+    res.json({
+      workerId: env.WORKER_ID,
+      ...snap,
+      dbPool,
+      outboxPending,
+      secondsSinceLastDemoBall,
+      alerts,
     });
   });
 

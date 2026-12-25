@@ -1,6 +1,7 @@
 import { createClient } from 'redis';
 import { env } from '../config/env.js';
 import { logger } from './logger.js';
+import { metrics } from './metrics.js';
 
 let commandClient = null;
 let publisherClient = null;
@@ -32,6 +33,7 @@ export function createRedisClient(label = 'default') {
   });
 
   client.on('error', (err) => {
+    metrics.inc('redisErrorsTotal');
     logger.error({ err: err.message, redisClient: label }, 'Redis client error');
   });
 

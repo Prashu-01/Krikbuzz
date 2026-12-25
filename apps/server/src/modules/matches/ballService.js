@@ -2,6 +2,7 @@ import crypto from 'node:crypto';
 import { withTransaction } from '../../lib/db.js';
 import { AppError } from '../../lib/errors.js';
 import { createChildLogger } from '../../lib/logger.js';
+import { metrics } from '../../lib/metrics.js';
 import { applyDelivery, generateRandomDelivery } from '../scoring/index.js';
 import { scoreCompletedOver } from '../predictions/scoring.js';
 
@@ -296,6 +297,9 @@ export async function commitDelivery(matchId, deliveryInput = null, meta = {}) {
     ...(meta.source ? { source: meta.source } : {}),
   });
 
+  const commitMs = Date.now() - start;
+  metrics.recordBallCommit(commitMs);
+
   log.info(
     {
       innings: result.ball.innings,
@@ -305,7 +309,7 @@ export async function commitDelivery(matchId, deliveryInput = null, meta = {}) {
       totalRuns: result.ball.totalRuns,
       wicket: result.ball.wicket,
       score: result.score,
-      commitMs: Date.now() - start,
+      commitMs,
       traceId: meta.traceId ?? crypto.randomUUID(),
     },
     'Ball committed with outbox event'

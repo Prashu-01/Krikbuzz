@@ -72,6 +72,17 @@ export async function checkDbHealth() {
   }
 }
 
+export function getPoolStats() {
+  if (!pool) {
+    return { total: 0, idle: 0, waiting: 0 };
+  }
+  return {
+    total: pool.totalCount,
+    idle: pool.idleCount,
+    waiting: pool.waitingCount,
+  };
+}
+
 export async function closePool() {
   if (pool) {
     await pool.end();

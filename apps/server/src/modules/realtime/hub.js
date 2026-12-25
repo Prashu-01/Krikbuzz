@@ -3,6 +3,7 @@ import crypto from 'node:crypto';
 import { WebSocketServer, WebSocket } from 'ws';
 import { createRedisClient, matchChannel } from '../../lib/redis.js';
 import { createChildLogger } from '../../lib/logger.js';
+import { metrics as processMetrics } from '../../lib/metrics.js';
 import { getMatchById, getReplayBallEvents } from '../matches/repository.js';
 import { partitionBufferedEvents } from './replay.js';
 
@@ -72,6 +73,7 @@ export async function createWebSocketHub({
     for (let attempt = 0; attempt < 3; attempt += 1) {
       const missing = await getReplayBallEvents(socket.matchId, socket.lastAppliedSeq, untilInclusive);
       metrics.replays += missing.length;
+      processMetrics.inc('wsReplaysTotal', missing.length);
       for (const ballEvent of missing) {
         if (socket.readyState !== WebSocket.OPEN) return false;
         if (ballEvent.seq <= socket.lastAppliedSeq) continue;
@@ -105,6 +107,7 @@ export async function createWebSocketHub({
 
     if (event.seq > socket.lastAppliedSeq + 1) {
       metrics.gapFills += 1;
+      processMetrics.inc('wsGapFillsTotal');
       log.warn(
         {
           connId: socket.connId,
@@ -123,6 +126,7 @@ export async function createWebSocketHub({
 
     if (event.seq !== socket.lastAppliedSeq + 1) {
       metrics.sequenceGaps += 1;
+      processMetrics.inc('wsSequenceGapsTotal');
       log.error(
         {
           connId: socket.connId,
@@ -239,7 +243,7 @@ export async function createWebSocketHub({
   }
 
   const server = http.createServer((req, res) => {
-    if (req.url === '/health' || req.url === '/api/health') {
+    if (req.url === '/health' || req.url === '/api/health' || req.url === '/metrics') {
       const byMatch = {};
       for (const [mId, clients] of rooms.entries()) {
         byMatch[mId] = clients.size;

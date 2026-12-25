@@ -1,6 +1,7 @@
 import { query, getPool } from '../../lib/db.js';
 import { getRedisPublisher, matchChannel } from '../../lib/redis.js';
 import { createChildLogger } from '../../lib/logger.js';
+import { metrics } from '../../lib/metrics.js';
 
 const log = createChildLogger({ module: 'outbox-publisher' });
 
@@ -73,7 +74,9 @@ export async function publishPendingEvents({ batchSize = 50, matchId = null } = 
         );
 
         published += 1;
+        const publishMs = Date.now() - start;
         const outboxLagMs = Date.now() - new Date(event.created_at).getTime();
+        metrics.recordOutboxPublish({ publishMs, outboxLagMs });
 
         log.info(
           {
@@ -83,13 +86,14 @@ export async function publishPendingEvents({ batchSize = 50, matchId = null } = 
             eventType: event.event_type,
             channel,
             subscribers: subscriberCount,
-            publishMs: Date.now() - start,
+            publishMs,
             outboxLagMs,
           },
           'Published outbox event to Redis'
         );
       } catch (err) {
         failed += 1;
+        metrics.inc('outboxFailedTotal');
         const errMsg = err?.message || String(err);
 
         await query(
