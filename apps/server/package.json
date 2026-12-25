@@ -16,7 +16,7 @@
     "start:ai": "node src/workers/ai.js",
     "db:migrate": "node src/db/migrate.js",
     "db:seed": "node src/db/seed.js",
-    "test": "node --test ./test/replay.test.js ./test/reconnect.integration.test.js"
+    "test": "node --test ./test/replay.test.js ./test/reconnect.integration.test.js ./test/predictions.test.js"
   },
   "dependencies": {
     "bcryptjs": "^3.0.3",

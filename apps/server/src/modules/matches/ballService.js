@@ -3,6 +3,7 @@ import { withTransaction } from '../../lib/db.js';
 import { AppError } from '../../lib/errors.js';
 import { createChildLogger } from '../../lib/logger.js';
 import { applyDelivery, generateRandomDelivery } from '../scoring/index.js';
+import { scoreCompletedOver } from '../predictions/scoring.js';
 
 function pickNextBatter(battingPlayers, activeIds, wicketCount) {
   // Choose the next player in batting order not currently at the crease
@@ -252,6 +253,15 @@ export async function commitDelivery(matchId, deliveryInput = null, meta = {}) {
       [matchId, seq, JSON.stringify(ballEvent)]
     );
 
+    const overScored = scoring.overCompleted
+      ? await scoreCompletedOver(client, {
+          matchId,
+          innings: scoring.ball.innings,
+          over: scoring.ball.over,
+          seq,
+        })
+      : false;
+
     return {
       ball: {
         matchId,
@@ -273,6 +283,7 @@ export async function commitDelivery(matchId, deliveryInput = null, meta = {}) {
       score: scoring.score,
       outboxEventId: outboxRes.rows[0].id,
       overCompleted: scoring.overCompleted,
+      overScored,
       inningsCompleted: scoring.inningsCompleted,
       inningsTransitioned,
     };

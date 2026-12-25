@@ -9,6 +9,8 @@ import { checkRedisHealth } from './lib/redis.js';
 import { notFoundHandler, errorHandler } from './lib/errors.js';
 import { authRouter } from './modules/auth/index.js';
 import { matchesRouter } from './modules/matches/index.js';
+import { predictionsRouter } from './modules/predictions/index.js';
+import { chatRouter } from './modules/chat/index.js';
 
 export function createApp() {
   const app = express();
@@ -80,10 +82,10 @@ export function createApp() {
   // Mounted module routers
   app.use('/api/auth', authRouter);
   app.use('/api/matches', matchesRouter);
+  app.use('/api/matches', predictionsRouter);
+  app.use('/api/matches', chatRouter);
 
-  // Future module routers (Steps 5, 6, and deferred AI phase):
-  // app.use('/api/matches', predictionsRouter);
-  // app.use('/api/matches', chatRouter);
+  // Future module routers (deferred AI phase):
   // app.use('/api/matches', aiRouter);
 
   app.use(notFoundHandler);
