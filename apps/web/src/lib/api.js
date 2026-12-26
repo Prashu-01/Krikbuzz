@@ -86,6 +86,14 @@ export const api = {
   getLeaderboard: (matchId) =>
     request(`/api/matches/${encodeURIComponent(matchId)}/leaderboard`),
 
+  // Grounded AI match Q&A
+  askMatch: (matchId, question, token) =>
+    request(`/api/matches/${encodeURIComponent(matchId)}/ask`, {
+      method: 'POST',
+      body: { question },
+      token,
+    }),
+
   // Chat
   getChatHistory: (matchId, { before = null, limit = 50 } = {}) => {
     const params = new URLSearchParams({ limit: String(limit) });

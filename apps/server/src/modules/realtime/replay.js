@@ -5,8 +5,7 @@
 
 export function eventSequence(event) {
   if (!event || typeof event !== 'object') return null;
-  if (Number.isInteger(event.seq)) return event.seq;
-  if (Number.isInteger(event.ballSeq)) return event.ballSeq;
+  if (event.type === 'ball' && Number.isInteger(event.seq)) return event.seq;
   return null;
 }
 
@@ -21,9 +20,9 @@ export function parseEvent(raw) {
 
 /**
  * Split events buffered during catch-up.
- * Events at or below the PostgreSQL high-water mark were already replayed
- * from the database and must be discarded. Later events (and unsequenced
- * events such as chat) are flushed in arrival order.
+ * Ball events at or below the PostgreSQL high-water mark were already replayed
+ * from the database and must be discarded. Commentary references a ball with
+ * `ballSeq`, but is asynchronous and is always flushed to connected clients.
  */
 export function partitionBufferedEvents(buffer, highWater) {
   const discard = [];

@@ -14,7 +14,18 @@ export const logger = pino({
   },
   timestamp: pino.stdTimeFunctions.isoTime,
   redact: {
-    paths: ['password', 'passwordHash', 'password_hash', 'authorization', 'token', 'DATABASE_URL', 'REDIS_URL'],
+    paths: [
+      'password',
+      'passwordHash',
+      'password_hash',
+      'authorization',
+      'token',
+      'DATABASE_URL',
+      'REDIS_URL',
+      'LLM_API_KEY',
+      'apiKey',
+      'x-goog-api-key',
+    ],
     censor: '[REDACTED]',
   },
 });

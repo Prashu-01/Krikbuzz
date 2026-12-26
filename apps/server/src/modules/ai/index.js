@@ -9,4 +9,13 @@ export {
   resetModerationAdapter,
   ModerationUnavailableError,
 } from './moderation.js';
+export { aiRouter } from './router.js';
+export { answerMatchQuestion } from './ask.js';
+export {
+  generateBallCommentary,
+  isLlmConfigured,
+  LlmProviderError,
+  moderateTextWithLlm,
+  phraseGroundedAnswer,
+} from './llm.js';
 export const moduleName = 'ai';

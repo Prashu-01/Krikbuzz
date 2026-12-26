@@ -33,6 +33,10 @@ const envSchema = z.object({
   OUTBOX_BATCH_SIZE: z.coerce.number().int().min(1).max(500).default(50),
 
   AI_ENABLED: boolFromEnv,
+  LLM_PROVIDER: z.string().trim().min(1).default('gemini'),
+  LLM_API_KEY: z.string().optional().default(''),
+  LLM_MODEL: z.string().trim().min(1).default('gemini-3.5-flash-lite'),
+  LLM_TIMEOUT_MS: z.coerce.number().int().min(100).max(120_000).default(15_000),
 });
 
 const parsed = envSchema.safeParse(process.env);

@@ -12,6 +12,8 @@ import { authRouter } from './modules/auth/index.js';
 import { matchesRouter } from './modules/matches/index.js';
 import { predictionsRouter } from './modules/predictions/index.js';
 import { chatRouter } from './modules/chat/index.js';
+import { aiRouter } from './modules/ai/index.js';
+import { isLlmConfigured } from './modules/ai/llm.js';
 
 export function createApp() {
   const app = express();
@@ -64,9 +66,11 @@ export function createApp() {
   // Readiness check verifying PostgreSQL and Redis configuration/connectivity
   app.get('/api/health/ready', async (_req, res) => {
     const [postgres, redis] = await Promise.all([checkDbHealth(), checkRedisHealth()]);
+    const aiConfigured = !env.AI_ENABLED || isLlmConfigured();
     const healthy =
       (postgres.status === 'ok' || postgres.status === 'unconfigured') &&
-      (redis.status === 'ok' || redis.status === 'unconfigured');
+      (redis.status === 'ok' || redis.status === 'unconfigured') &&
+      aiConfigured;
 
     res.status(healthy ? 200 : 503).json({
       status: healthy ? 'ok' : 'degraded',
@@ -77,7 +81,11 @@ export function createApp() {
       services: {
         postgres,
         redis,
-        ai: { status: env.AI_ENABLED ? 'enabled' : 'deferred' },
+        ai: {
+          status: !env.AI_ENABLED ? 'deferred' : aiConfigured ? 'enabled' : 'misconfigured',
+          provider: env.AI_ENABLED ? env.LLM_PROVIDER : undefined,
+          model: env.AI_ENABLED ? env.LLM_MODEL : undefined,
+        },
       },
     });
   });
@@ -133,9 +141,7 @@ export function createApp() {
   app.use('/api/matches', matchesRouter);
   app.use('/api/matches', predictionsRouter);
   app.use('/api/matches', chatRouter);
-
-  // Future module routers (deferred AI phase):
-  // app.use('/api/matches', aiRouter);
+  app.use('/api/matches', aiRouter);
 
   app.use(notFoundHandler);
   app.use(errorHandler);

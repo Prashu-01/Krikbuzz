@@ -53,7 +53,10 @@ export function ChatPanel({
       } else if (err.status === 503) {
         setError({
           kind: 'error',
-          text: 'Chat moderation is temporarily unavailable. Please try again shortly.',
+          text:
+            err.code === 'RATE_LIMIT_UNAVAILABLE'
+              ? 'Chat is temporarily unavailable because its rate limiter is offline. Please try again shortly.'
+              : 'Chat moderation is temporarily unavailable. Your message was not posted; please try again shortly.',
         });
       } else {
         setError({
@@ -73,7 +76,9 @@ export function ChatPanel({
           <h3 id="chat-heading" className="card-title">
             Fan Chat
           </h3>
-          <p className="section-subtitle">Discuss every ball with other fans</p>
+          <p className="section-subtitle">
+            Discuss every ball. Messages are reviewed before they are posted.
+          </p>
         </div>
         <span className={`badge ${wsStatus === 'live' ? 'badge-primary' : 'badge-warning'}`}>
           {wsStatus === 'live' ? 'Live' : 'Syncing'}

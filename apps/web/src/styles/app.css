@@ -842,6 +842,60 @@ a:focus-visible {
   margin-top: var(--space-md);
 }
 
+/* ==================== Ask the Match ==================== */
+.ask-title {
+  color: var(--color-primary);
+}
+
+.ask-prompts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-sm);
+}
+
+.ask-conversation {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-md);
+  max-height: 420px;
+  overflow-y: auto;
+  padding: 2px;
+}
+
+.ask-exchange {
+  display: grid;
+  gap: var(--space-sm);
+  padding: var(--space-md);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-md);
+  background: var(--color-surface-subtle);
+}
+
+.ask-question,
+.ask-answer {
+  display: grid;
+  gap: 2px;
+  margin: 0;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+
+.ask-question strong,
+.ask-answer strong {
+  color: var(--color-text-secondary);
+  font-size: 12px;
+}
+
+.ask-form {
+  display: grid;
+  gap: var(--space-sm);
+}
+
+.ask-input {
+  resize: vertical;
+  min-height: 76px;
+}
+
 /* ==================== Inputs & Alerts ==================== */
 .field {
   display: flex;

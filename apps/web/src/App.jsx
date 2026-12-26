@@ -11,7 +11,7 @@ import { LeaderboardPanel } from './components/LeaderboardPanel.jsx';
 import { ChatPanel } from './components/ChatPanel.jsx';
 import { AuthView, ProfileView } from './components/AuthView.jsx';
 import { AdminSimulatorView } from './components/AdminSimulatorView.jsx';
-import { AskDeferredView } from './components/AskDeferredView.jsx';
+import { AskMatchView } from './components/AskMatchView.jsx';
 
 const TOKEN_STORAGE_KEY = 'krikbuzz_auth_token';
 
@@ -606,7 +606,17 @@ export default function App() {
                 />
               )}
 
-              {matchTab === 'ask' && <AskDeferredView />}
+              {matchTab === 'ask' && (
+                <AskMatchView
+                  matchId={activeMatchId}
+                  token={token}
+                  user={user}
+                  onRequireAuth={() => {
+                    setAuthMode('login');
+                    setView('auth');
+                  }}
+                />
+              )}
             </div>
           )}
         </main>

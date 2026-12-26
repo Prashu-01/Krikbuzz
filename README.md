@@ -2,7 +2,7 @@
 
 Modular monolith built with **JavaScript (ESM)**, **Vite + React**, **Express.js**, **WebSockets (`ws`)**, **PostgreSQL (`pg`)**, and **Redis** (Redis Cloud or local Docker Redis).
 
-> AI features (commentary worker, Ask the Match, LLM chat moderation) are intentionally deferred and isolated under `apps/server/src/modules/ai/`.
+> AI commentary, grounded Ask the Match, and optional LLM chat moderation are implemented in `apps/server/src/modules/ai/`.
 
 ## Architecture & Conventions
 
@@ -39,3 +39,24 @@ Modular monolith built with **JavaScript (ESM)**, **Vite + React**, **Express.js
 5. Verify health check:
    - `GET http://localhost:4000/api/health`
    - `GET http://localhost:4000/api/health/ready` (checks PostgreSQL and Redis connectivity)
+
+## Step 7 AI Features
+
+Set `AI_ENABLED=true`, `LLM_PROVIDER=gemini`, `LLM_API_KEY`, `LLM_MODEL`, and
+`LLM_TIMEOUT_MS` in `apps/server/.env`. Apply database migrations with `npm run db:migrate`.
+Run the AI worker in its own terminal with `npm run dev:ai`; it processes published ball
+outbox events asynchronously and writes commentary events back to the outbox. Gemini
+timeouts/provider failures are retried with backoff and do not block ball commits.
+
+With AI enabled, `POST /api/matches/:id/ask` accepts
+`{"question":"What is the current score?"}` from an authenticated fan. It only answers
+supported questions when authoritative match facts are available; unsupported or
+ungrounded answers return: `I can't answer that from the available match data.` Chat
+moderation switches to Gemini as well; provider failures return `503` before a message
+is persisted. With AI disabled, Ask the Match is unavailable and chat retains its local
+basic moderation behavior.
+
+In the web app, the **Ask** tab sends fan questions to the grounded endpoint and shows
+the answer or a clear unavailable/rate-limit message. The **Chat** tab explains that
+messages are reviewed before posting and displays moderation rejection or provider
+outage errors without adding rejected messages to the conversation.

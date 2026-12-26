@@ -25,9 +25,10 @@ export async function checkChatRateLimit(
   {
     max = CONVENTIONS.CHAT_RATE_LIMIT_MAX,
     windowSeconds = CONVENTIONS.CHAT_RATE_LIMIT_WINDOW_SECONDS,
+    keyPrefix = 'chat',
   } = {}
 ) {
-  const key = `ratelimit:chat:${userId}`;
+  const key = `ratelimit:${keyPrefix}:${userId}`;
   const windowMs = windowSeconds * 1000;
 
   let client;

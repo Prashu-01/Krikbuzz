@@ -12,6 +12,7 @@
     "dev:ws": "npm run dev:ws --workspace=apps/server",
     "dev:simulator": "npm run dev:simulator --workspace=apps/server",
     "dev:outbox": "npm run dev:outbox --workspace=apps/server",
+    "dev:ai": "npm run dev:ai --workspace=apps/server",
     "dev:web": "npm run dev --workspace=apps/web",
     "build:web": "npm run build --workspace=apps/web",
     "db:migrate": "npm run db:migrate --workspace=apps/server",
@@ -20,6 +21,7 @@
     "start:ws": "npm run start:ws --workspace=apps/server",
     "start:simulator": "npm run start:simulator --workspace=apps/server",
     "start:outbox": "npm run start:outbox --workspace=apps/server",
+    "start:ai": "npm run start:ai --workspace=apps/server",
     "test:server": "npm test --workspace=apps/server",
     "test:system": "npm run test:system --workspace=apps/server"
   }

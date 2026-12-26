@@ -1,11 +1,8 @@
 /**
- * Pluggable chat moderation adapter (PDF Section 7.5).
- *
- * AI/LLM moderation is intentionally deferred to a later phase.
- * Until then, this adapter enforces a lightweight deterministic keyword check
- * so the pre-persist 422 rejection and 503 outage paths stay fully wired and testable.
- * Replace or extend via `setModerationAdapter` when integrating an LLM provider.
+ * Chat moderation adapter (PDF Section 7.5).
  */
+import { env } from '../../config/env.js';
+import { moderateTextWithLlm } from './llm.js';
 
 export class ModerationUnavailableError extends Error {
   constructor(message = 'Moderation service is temporarily unavailable') {
@@ -34,14 +31,14 @@ function defaultBasicModerator(text) {
   return { decision: 'allow' };
 }
 
-let activeAdapter = defaultBasicModerator;
+let activeAdapter = null;
 
 export function setModerationAdapter(fn) {
-  activeAdapter = typeof fn === 'function' ? fn : defaultBasicModerator;
+  activeAdapter = typeof fn === 'function' ? fn : null;
 }
 
 export function resetModerationAdapter() {
-  activeAdapter = defaultBasicModerator;
+  activeAdapter = null;
 }
 
 /**
@@ -50,13 +47,17 @@ export function resetModerationAdapter() {
  */
 export async function moderateChatMessage(text) {
   try {
-    const result = await activeAdapter(text);
+    const result = activeAdapter
+      ? await activeAdapter(text)
+      : env.AI_ENABLED
+        ? await moderateTextWithLlm(text)
+        : defaultBasicModerator(text);
     if (!result || (result.decision !== 'allow' && result.decision !== 'block')) {
       throw new ModerationUnavailableError('Invalid moderation response');
     }
     return result;
   } catch (err) {
     if (err instanceof ModerationUnavailableError) throw err;
-    throw new ModerationUnavailableError(err?.message || 'Moderation provider failed');
+    throw new ModerationUnavailableError('Moderation provider failed');
   }
 }
