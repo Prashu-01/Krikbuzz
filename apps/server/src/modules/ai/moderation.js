@@ -2,7 +2,10 @@
  * Chat moderation adapter (PDF Section 7.5).
  */
 import { env } from '../../config/env.js';
+import { createChildLogger } from '../../lib/logger.js';
 import { moderateTextWithLlm } from './llm.js';
+
+const log = createChildLogger({ module: 'chat-moderation' });
 
 export class ModerationUnavailableError extends Error {
   constructor(message = 'Moderation service is temporarily unavailable') {
@@ -47,11 +50,23 @@ export function resetModerationAdapter() {
  */
 export async function moderateChatMessage(text) {
   try {
-    const result = activeAdapter
-      ? await activeAdapter(text)
-      : env.AI_ENABLED
-        ? await moderateTextWithLlm(text)
-        : defaultBasicModerator(text);
+    let result;
+    if (activeAdapter) {
+      result = await activeAdapter(text);
+    } else if (env.AI_ENABLED) {
+      try {
+        result = await moderateTextWithLlm(text);
+      } catch (err) {
+        log.warn(
+          { err: err.message },
+          'LLM moderation unavailable; falling back to basic moderation'
+        );
+        result = defaultBasicModerator(text);
+      }
+    } else {
+      result = defaultBasicModerator(text);
+    }
+
     if (!result || (result.decision !== 'allow' && result.decision !== 'block')) {
       throw new ModerationUnavailableError('Invalid moderation response');
     }

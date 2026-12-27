@@ -10,14 +10,17 @@ import { api } from './api.js';
  * - Detects sequence gaps and replays missing balls via REST before advancing
  * - Reconnects automatically with capped exponential backoff
  */
-export function useMatchStream(matchId, { initialSince = 0, onBall, onChat, onLeaderboard } = {}) {
+export function useMatchStream(
+  matchId,
+  { initialSince = 0, onBall, onChat, onLeaderboard, onCommentary } = {}
+) {
   const [status, setStatus] = useState('connecting'); // connecting | catching-up | live | reconnecting | disconnected
   const [lastSeq, setLastSeq] = useState(initialSince);
   const [reconnectAttempt, setReconnectAttempt] = useState(0);
 
   const lastSeqRef = useRef(initialSince);
   const seenRef = useRef(new Set());
-  const callbacksRef = useRef({ onBall, onChat, onLeaderboard });
+  const callbacksRef = useRef({ onBall, onChat, onLeaderboard, onCommentary });
   const gapFetchingRef = useRef(false);
   const wsRef = useRef(null);
   const retryTimerRef = useRef(null);
@@ -25,8 +28,8 @@ export function useMatchStream(matchId, { initialSince = 0, onBall, onChat, onLe
   const attemptRef = useRef(0);
 
   useEffect(() => {
-    callbacksRef.current = { onBall, onChat, onLeaderboard };
-  }, [onBall, onChat, onLeaderboard]);
+    callbacksRef.current = { onBall, onChat, onLeaderboard, onCommentary };
+  }, [onBall, onChat, onLeaderboard, onCommentary]);
 
   const syncCursor = useCallback((seq) => {
     if (Number.isInteger(seq) && seq > lastSeqRef.current) {
@@ -130,6 +133,11 @@ export function useMatchStream(matchId, { initialSince = 0, onBall, onChat, onLe
 
       if (msg.type === 'leaderboard') {
         callbacksRef.current.onLeaderboard?.(msg);
+        return;
+      }
+
+      if (msg.type === 'commentary') {
+        callbacksRef.current.onCommentary?.(msg);
       }
     };
 

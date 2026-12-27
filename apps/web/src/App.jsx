@@ -191,11 +191,27 @@ export default function App() {
     }
   }, [activeMatchId, loadLeaderboard]);
 
+  const handleLiveCommentary = useCallback((event) => {
+    if (
+      event.matchId !== activeMatchId ||
+      !Number.isInteger(event.ballSeq) ||
+      typeof event.text !== 'string'
+    ) {
+      return;
+    }
+    setBalls((prev) =>
+      prev.map((ball) =>
+        ball.seq === event.ballSeq ? { ...ball, commentary: event.text } : ball
+      )
+    );
+  }, [activeMatchId]);
+
   const stream = useMatchStream(activeMatchId, {
     initialSince: 0,
     onBall: handleLiveBall,
     onChat: handleLiveChat,
     onLeaderboard: handleLiveLeaderboard,
+    onCommentary: handleLiveCommentary,
   });
 
   // Ensure initial REST balls don't duplicate when stream replays
